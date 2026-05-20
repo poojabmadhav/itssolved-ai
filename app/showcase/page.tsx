@@ -56,6 +56,8 @@ export default function ShowcasePage() {
   const [imageError, setImageError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -89,14 +91,28 @@ export default function ShowcasePage() {
     return e;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError("");
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
     }
-    setSubmitted(true);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/submit-showcase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, url, tagline, description, builtBy }),
+      });
+      if (!res.ok) throw new Error("failed");
+      setSubmitted(true);
+    } catch {
+      setSubmitError("Something went wrong. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -226,11 +242,16 @@ export default function ShowcasePage() {
                   {errors.confirmed && <p className="text-xs text-red-500 ml-7">{errors.confirmed}</p>}
                 </div>
 
+                {submitError && (
+                  <p className="text-sm text-red-500">{submitError}</p>
+                )}
+
                 <button
                   type="submit"
-                  className="bg-[#156064] text-[#FFFFFC] px-8 py-4 text-sm font-semibold tracking-wide hover:bg-[#00C49A] transition-colors w-full md:w-auto"
+                  disabled={submitting}
+                  className="bg-[#156064] text-[#FFFFFC] px-8 py-4 text-sm font-semibold tracking-wide hover:bg-[#00C49A] transition-colors disabled:opacity-50 disabled:cursor-not-allowed w-full md:w-auto"
                 >
-                  Submit for Review
+                  {submitting ? "Submitting…" : "Submit for Review"}
                 </button>
 
               </div>

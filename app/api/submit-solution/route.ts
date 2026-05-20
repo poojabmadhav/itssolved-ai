@@ -1,8 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Resend } from "resend";
+import { kv } from "@vercel/kv";
+
+// Force Node.js runtime — @vercel/kv reads process.env at access time.
+export const runtime = "nodejs";
+
+const SUBMISSION_TTL_SECONDS = 60 * 60 * 24 * 180; // 180 days
+
+function escapeHtml(input: string) {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function kvConfigured() {
+  return Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
+}
+
+function randomId() {
+  // Short random suffix to disambiguate same-ms submissions.
+  return Math.random().toString(36).slice(2, 10);
+}
 
 export async function POST(req: NextRequest) {
-  const resend = new Resend(process.env.RESEND_API_KEY);
   try {
     const { problem, workaround, frequency, email } = await req.json();
 
@@ -10,43 +32,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    // Log submission regardless — email only fires once env vars are configured
-    console.log("Solution request:", { problem, workaround, frequency, email: email || "(none)" });
+    // Always log — useful for Vercel function logs as a backup signal.
+    console.log("Solution request:", {
+      problem,
+      workaround,
+      frequency,
+      email: email || "(none)",
+    });
 
-    if (!process.env.RESEND_API_KEY || !process.env.RECIPIENT_EMAIL) {
+    // Graceful skip when KV is not configured. We check env BEFORE touching `kv`
+    // because the default client is a Proxy that throws on first property access
+    // if the env vars are missing.
+    if (!kvConfigured()) {
+      console.warn("submit-solution: KV not configured — skipping persistence.");
       return NextResponse.json({ ok: true });
     }
 
-    await resend.emails.send({
-      from: "ItsSolved.ai <onboarding@resend.dev>",
-      to: process.env.RECIPIENT_EMAIL!,
-      subject: "New solution request — ItsSolved.ai",
-      html: `
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px;color:#333;">
-          <h2 style="color:#156064;margin:0 0 28px;">New Solution Request</h2>
+    const now = new Date();
+    const submissionId = `${now.toISOString()}-${randomId()}`;
+    const key = `submissions:solution:${submissionId}`;
+    const indexKey = "submissions:solution:index";
 
-          <div style="margin-bottom:24px;">
-            <p style="margin:0 0 8px;font-weight:600;color:#156064;">The problem</p>
-            <p style="margin:0;line-height:1.6;white-space:pre-wrap;">${problem}</p>
-          </div>
+    const payload = {
+      submissionId,
+      type: "solution" as const,
+      receivedAt: now.toISOString(),
+      problem: escapeHtml(String(problem).trim()),
+      workaround: escapeHtml(String(workaround).trim()),
+      frequency: escapeHtml(String(frequency).trim()),
+      email: email?.trim() ? escapeHtml(String(email).trim()) : null,
+    };
 
-          <div style="margin-bottom:24px;">
-            <p style="margin:0 0 8px;font-weight:600;color:#156064;">Current workaround</p>
-            <p style="margin:0;line-height:1.6;white-space:pre-wrap;">${workaround}</p>
-          </div>
-
-          <div style="margin-bottom:24px;">
-            <p style="margin:0 0 8px;font-weight:600;color:#156064;">Frequency</p>
-            <p style="margin:0;">${frequency}</p>
-          </div>
-
-          <div>
-            <p style="margin:0 0 8px;font-weight:600;color:#156064;">Contact email</p>
-            <p style="margin:0;">${email?.trim() ? email.trim() : "<em style='color:#999;'>Not provided</em>"}</p>
-          </div>
-        </div>
-      `,
-    });
+    // Note: individual entries get a TTL; the sorted-set index entries are
+    // pruned lazily on read (see /api/submissions GET) since ZSETs can't TTL members.
+    await kv.set(key, payload, { ex: SUBMISSION_TTL_SECONDS });
+    await kv.zadd(indexKey, { score: now.getTime(), member: key });
 
     return NextResponse.json({ ok: true });
   } catch (err) {
