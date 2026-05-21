@@ -210,7 +210,7 @@ export default function ShowcasePage() {
       <section className="px-6 md:px-10 pt-10 pb-20">
         <div className="max-w-5xl mx-auto">
           <p className="text-[#000000]/50 text-sm leading-relaxed mb-10 max-w-xl">
-            We feature tools that are <span className="text-[#156064] font-medium">completely free, browser-based, and need no account or downloads</span> — no freemium, no paywalls, no exceptions. Think yours qualifies? Fill in the details below.
+            You figured out how to solve a real problem 💡 Pass it on so others can benefit from what you built 🙌 If your tool is <span className="text-[#156064] font-medium">free, browser-based, and needs no signup or download</span>, we&apos;d love to showcase it below!
           </p>
 
           <form onSubmit={handleSubmit} noValidate>
