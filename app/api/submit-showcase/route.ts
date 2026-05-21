@@ -27,18 +27,23 @@ export async function POST(req: NextRequest) {
   try {
     const { name, url, tagline, description, builtBy } = await req.json();
 
-    if (
-      !name?.trim() ||
-      !url?.trim() ||
-      !tagline?.trim() ||
-      !description?.trim() ||
-      !builtBy?.trim()
-    ) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!name?.trim()) {
+      return NextResponse.json({ error: "App name is required", field: "name" }, { status: 400 });
     }
-
-    if (!/^https?:\/\/.+/.test(url.trim())) {
-      return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
+    if (!url?.trim()) {
+      return NextResponse.json({ error: "Product URL is required", field: "url" }, { status: 400 });
+    }
+    if (!/^https?:\/\/.+/.test(String(url).trim())) {
+      return NextResponse.json({ error: "Must be a full URL starting with https://", field: "url" }, { status: 400 });
+    }
+    if (!tagline?.trim()) {
+      return NextResponse.json({ error: "Tagline is required", field: "tagline" }, { status: 400 });
+    }
+    if (!description?.trim()) {
+      return NextResponse.json({ error: "Description is required", field: "description" }, { status: 400 });
+    }
+    if (!builtBy?.trim()) {
+      return NextResponse.json({ error: "Built by is required", field: "builtBy" }, { status: 400 });
     }
 
     console.log("Showcase submission:", { name, url, tagline, description, builtBy });

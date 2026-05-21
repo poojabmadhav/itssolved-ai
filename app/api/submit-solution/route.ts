@@ -28,8 +28,17 @@ export async function POST(req: NextRequest) {
   try {
     const { problem, workaround, frequency, email } = await req.json();
 
-    if (!problem?.trim() || !workaround?.trim() || !frequency?.trim()) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!problem?.trim()) {
+      return NextResponse.json({ error: "Problem is required", field: "problem" }, { status: 400 });
+    }
+    if (!workaround?.trim()) {
+      return NextResponse.json({ error: "Workaround is required", field: "workaround" }, { status: 400 });
+    }
+    if (!frequency?.trim()) {
+      return NextResponse.json({ error: "Frequency is required", field: "frequency" }, { status: 400 });
+    }
+    if (email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      return NextResponse.json({ error: "Enter a valid email address", field: "email" }, { status: 400 });
     }
 
     // Always log — useful for Vercel function logs as a backup signal.

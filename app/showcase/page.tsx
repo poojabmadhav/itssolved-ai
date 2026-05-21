@@ -6,6 +6,9 @@ import Link from "next/link";
 
 const LIMITS = { name: 30, tagline: 80, description: 200, builtBy: 40 };
 
+const FIELD_ORDER = ["name", "url", "tagline", "description", "builtBy", "confirmed"] as const;
+type FieldName = (typeof FIELD_ORDER)[number];
+
 function Counter({ current, limit }: { current: number; limit: number }) {
   const remaining = limit - current;
   return (
@@ -44,7 +47,13 @@ function Field({
 }
 
 const inputBase =
-  "w-full border border-black/12 px-4 py-3 text-sm text-[#000000] bg-white focus:outline-none focus:border-[#00C49A] transition-colors placeholder:text-black/25";
+  "w-full border px-4 py-3 text-sm text-[#000000] bg-white focus:outline-none transition-colors placeholder:text-black/25";
+const inputDefault = "border-black/12 focus:border-[#00C49A]";
+const inputInvalid = "border-red-400 focus:border-red-500";
+
+function fieldClass(hasError: boolean) {
+  return `${inputBase} ${hasError ? inputInvalid : inputDefault}`;
+}
 
 export default function ShowcasePage() {
   const [name, setName] = useState("");
@@ -60,6 +69,42 @@ export default function ShowcasePage() {
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const submitErrorRef = useRef<HTMLParagraphElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  const urlRef = useRef<HTMLInputElement | null>(null);
+  const taglineRef = useRef<HTMLInputElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
+  const builtByRef = useRef<HTMLInputElement | null>(null);
+  const confirmedRef = useRef<HTMLInputElement | null>(null);
+
+  const refFor = (n: FieldName): HTMLElement | null => {
+    switch (n) {
+      case "name": return nameRef.current;
+      case "url": return urlRef.current;
+      case "tagline": return taglineRef.current;
+      case "description": return descriptionRef.current;
+      case "builtBy": return builtByRef.current;
+      case "confirmed": return confirmedRef.current;
+    }
+  };
+
+  const focusField = (n: FieldName) => {
+    const el = refFor(n);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => {
+      if (typeof (el as HTMLInputElement).focus === "function") {
+        (el as HTMLInputElement).focus({ preventScroll: true });
+      }
+    }, 250);
+  };
+
+  const focusSubmitError = () => {
+    const el = submitErrorRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const handleImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -91,12 +136,21 @@ export default function ShowcasePage() {
     return e;
   };
 
+  const firstInvalidField = (errs: Record<string, string>): FieldName | null => {
+    for (const f of FIELD_ORDER) {
+      if (errs[f]) return f;
+    }
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError("");
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
+      const first = firstInvalidField(errs);
+      if (first) focusField(first);
       return;
     }
     setSubmitting(true);
@@ -106,10 +160,29 @@ export default function ShowcasePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, url, tagline, description, builtBy }),
       });
-      if (!res.ok) throw new Error("failed");
+      if (!res.ok) {
+        let serverField: string | undefined;
+        let serverMessage = "Something went wrong. Please try again.";
+        try {
+          const body = (await res.json()) as { error?: string; field?: string };
+          if (body?.error) serverMessage = body.error;
+          if (body?.field) serverField = body.field;
+        } catch {
+          // non-JSON body — fall through with generic message
+        }
+        if (serverField && (FIELD_ORDER as readonly string[]).includes(serverField)) {
+          setErrors((p) => ({ ...p, [serverField as FieldName]: serverMessage }));
+          focusField(serverField as FieldName);
+        } else {
+          setSubmitError(serverMessage);
+          window.setTimeout(focusSubmitError, 0);
+        }
+        return;
+      }
       setSubmitted(true);
     } catch {
       setSubmitError("Something went wrong. Please try again.");
+      window.setTimeout(focusSubmitError, 0);
     } finally {
       setSubmitting(false);
     }
@@ -148,51 +221,61 @@ export default function ShowcasePage() {
 
                 <Field label="App name" counter={<Counter current={name.length} limit={LIMITS.name} />} error={errors.name}>
                   <input
+                    ref={nameRef}
                     type="text"
                     value={name}
                     onChange={(e) => { setName(e.target.value.slice(0, LIMITS.name)); setErrors((p) => ({ ...p, name: "" })); }}
                     placeholder="e.g. Penny Pincher"
-                    className={inputBase}
+                    aria-invalid={Boolean(errors.name)}
+                    className={fieldClass(Boolean(errors.name))}
                   />
                 </Field>
 
                 <Field label="Product URL" error={errors.url}>
                   <input
+                    ref={urlRef}
                     type="url"
                     value={url}
                     onChange={(e) => { setUrl(e.target.value); setErrors((p) => ({ ...p, url: "" })); }}
                     placeholder="https://your-app.com"
-                    className={inputBase}
+                    aria-invalid={Boolean(errors.url)}
+                    className={fieldClass(Boolean(errors.url))}
                   />
                 </Field>
 
                 <Field label="Tagline" counter={<Counter current={tagline.length} limit={LIMITS.tagline} />} error={errors.tagline}>
                   <input
+                    ref={taglineRef}
                     type="text"
                     value={tagline}
                     onChange={(e) => { setTagline(e.target.value.slice(0, LIMITS.tagline)); setErrors((p) => ({ ...p, tagline: "" })); }}
                     placeholder="One punchy line describing what it does"
-                    className={inputBase}
+                    aria-invalid={Boolean(errors.tagline)}
+                    className={fieldClass(Boolean(errors.tagline))}
                   />
                 </Field>
 
                 <Field label="Description" counter={<Counter current={description.length} limit={LIMITS.description} />} error={errors.description}>
                   <textarea
+                    ref={descriptionRef}
                     value={description}
                     onChange={(e) => { setDescription(e.target.value.slice(0, LIMITS.description)); setErrors((p) => ({ ...p, description: "" })); }}
                     placeholder="What does it do? What problem does it solve? Who is it for?"
                     rows={4}
-                    className={`${inputBase} resize-none`}
+                    aria-invalid={Boolean(errors.description)}
+                    className={`${fieldClass(Boolean(errors.description))} resize-none`}
                   />
                 </Field>
 
                 <Field label="Built by" counter={<Counter current={builtBy.length} limit={LIMITS.builtBy} />} error={errors.builtBy}>
                   <input
+                    ref={builtByRef}
                     type="text"
                     value={builtBy}
                     onChange={(e) => { setBuiltBy(e.target.value.slice(0, LIMITS.builtBy)); setErrors((p) => ({ ...p, builtBy: "" })); }}
                     placeholder="Your name or handle"
-                    className={inputBase}
+                    aria-invalid={Boolean(errors.builtBy)}
+                    className={fieldClass(Boolean(errors.builtBy))}
                   />
                 </Field>
 
@@ -230,9 +313,11 @@ export default function ShowcasePage() {
                 <div className="flex flex-col gap-1.5 pt-2">
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input
+                      ref={confirmedRef}
                       type="checkbox"
                       checked={confirmed}
                       onChange={(e) => { setConfirmed(e.target.checked); setErrors((p) => ({ ...p, confirmed: "" })); }}
+                      aria-invalid={Boolean(errors.confirmed)}
                       className="mt-0.5 w-4 h-4 accent-[#00C49A] flex-shrink-0"
                     />
                     <span className="text-sm text-black/55 leading-relaxed">
@@ -243,7 +328,7 @@ export default function ShowcasePage() {
                 </div>
 
                 {submitError && (
-                  <p className="text-sm text-red-500">{submitError}</p>
+                  <p ref={submitErrorRef} role="alert" className="text-sm text-red-500">{submitError}</p>
                 )}
 
                 <button

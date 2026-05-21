@@ -132,3 +132,99 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({ count: submissions.length, submissions });
 }
+
+const MAX_DELETE_BATCH = 100;
+
+export async function DELETE(req: NextRequest) {
+  // 1. Auth: same Bearer-token pattern as GET.
+  const expected = process.env.SUBMISSIONS_ADMIN_TOKEN;
+  const authHeader = req.headers.get("authorization") ?? "";
+  const prefix = "Bearer ";
+  if (!expected || !authHeader.startsWith(prefix)) {
+    return unauthorized();
+  }
+  const provided = authHeader.slice(prefix.length).trim();
+  if (!provided || !constantTimeEqual(provided, expected)) {
+    return unauthorized();
+  }
+
+  // 2. Parse + validate body.
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "submissionIds must be a non-empty array" },
+      { status: 400 },
+    );
+  }
+
+  if (!body || typeof body !== "object") {
+    return NextResponse.json(
+      { error: "submissionIds must be a non-empty array" },
+      { status: 400 },
+    );
+  }
+
+  const { type, submissionIds } = body as {
+    type?: unknown;
+    submissionIds?: unknown;
+  };
+
+  if (type !== "solution" && type !== "showcase") {
+    return NextResponse.json({ error: "Invalid type" }, { status: 400 });
+  }
+
+  if (!Array.isArray(submissionIds) || submissionIds.length === 0) {
+    return NextResponse.json(
+      { error: "submissionIds must be a non-empty array" },
+      { status: 400 },
+    );
+  }
+
+  if (submissionIds.length > MAX_DELETE_BATCH) {
+    return NextResponse.json(
+      { error: `submissionIds exceeds max batch size of ${MAX_DELETE_BATCH}` },
+      { status: 400 },
+    );
+  }
+
+  // Every entry must be a non-empty string.
+  const ids: string[] = [];
+  for (const id of submissionIds) {
+    if (typeof id !== "string" || id.length === 0) {
+      return NextResponse.json(
+        { error: "submissionIds must be a non-empty array" },
+        { status: 400 },
+      );
+    }
+    ids.push(id);
+  }
+
+  // 3. KV configured?
+  if (!kvConfigured()) {
+    return NextResponse.json({ error: "KV not configured" }, { status: 503 });
+  }
+
+  // 4. Build the full keys and run DEL + ZREM in a pipeline.
+  const indexKey = `submissions:${type}:index`;
+  const fullKeys = ids.map((id) => `submissions:${type}:${id}`);
+
+  const pipeline = kv.pipeline();
+  for (const key of fullKeys) {
+    pipeline.del(key);
+  }
+  // ZREM accepts the full set of members in a single call.
+  pipeline.zrem(indexKey, ...fullKeys);
+
+  const results = (await pipeline.exec()) as unknown[];
+
+  // The first N results correspond to the per-key DELs. Each returns 1 if the
+  // key existed, 0 otherwise. Tolerate missing/odd shapes defensively.
+  let deleted = 0;
+  for (let i = 0; i < fullKeys.length; i++) {
+    if (results[i] === 1) deleted += 1;
+  }
+
+  return NextResponse.json({ deleted, requested: fullKeys.length });
+}
