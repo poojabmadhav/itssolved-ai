@@ -43,26 +43,35 @@ export default function Home() {
             </div>
           </Link>
 
-          {/* Product 2 — Coming Soon */}
-          <div>
-            <div className="border border-black/8 h-full">
-              <div className="h-36 bg-black/[0.03]" />
-              <div className="p-6">
-                <div className="mb-4">
-                  <span className="text-[10px] tracking-[0.2em] border border-black/10 text-black/25 px-2.5 py-1 uppercase">
-                    Soon
-                  </span>
+          {/* Macros — Live */}
+          <Link href="/products/macros" className="group">
+            <div className="bg-[#2b1d13] h-full hover:shadow-2xl transition-shadow duration-300">
+              <div className="h-48 bg-[#8A5F41] p-3">
+                <div className="w-full h-full overflow-hidden">
+                  <ProductImage src="/macros-preview.png" alt="Macros app preview" />
                 </div>
-                <h2 className="text-xl font-bold text-black/20 mb-1">Coming Soon</h2>
-                <p className="text-[10px] tracking-[0.15em] text-black/15 uppercase mb-3">
-                  In development
+              </div>
+              <div className="p-6">
+                <div className="flex justify-between items-start mb-4">
+                  <span className="text-[10px] tracking-[0.2em] bg-[#CCD67F] text-black px-2.5 py-1 font-bold uppercase">
+                    Live
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5 text-[#FFFFFC]/25 group-hover:text-[#FFFFFC]/60 transition-colors" />
+                </div>
+                <h2 className="text-xl font-bold text-[#FFFFFC] mb-1">Macros</h2>
+                <p className="text-[10px] tracking-[0.15em] text-[#CCD67F] uppercase mb-3">
+                  Voice-first nutrition
                 </p>
-                <p className="text-sm text-black/15 leading-relaxed">
-                  Another problem, solved. Details coming soon.
+                <p className="text-sm text-[#FFFFFC]/50 leading-relaxed">
+                  Say what you ate and how much. It works out the protein, carbs, fat and fiber,
+                  and asks when it isn&apos;t sure.
+                </p>
+                <p className="text-[10px] text-[#FFFFFC]/25 mt-4 pt-4 border-t border-[#FFFFFC]/10">
+                  Built by ItsSolved.ai
                 </p>
               </div>
             </div>
-          </div>
+          </Link>
 
           {/* Product 3 — Coming Soon */}
           <div>
